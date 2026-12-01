@@ -66,6 +66,16 @@ CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, property_id TEXT REFERENC
 CREATE TABLE IF NOT EXISTS audit(seq INTEGER PRIMARY KEY AUTOINCREMENT, property_id TEXT,
  actor TEXT, action TEXT, target TEXT, detail TEXT, created REAL, previous TEXT, signature TEXT);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS handover_items(id TEXT PRIMARY KEY, property_id TEXT REFERENCES properties,
+ title TEXT, detail TEXT, category TEXT, priority TEXT, location TEXT, owner TEXT REFERENCES users,
+ due REAL, status TEXT, version INTEGER NOT NULL DEFAULT 1, source TEXT, source_ref TEXT, fingerprint TEXT,
+ created REAL, created_by TEXT REFERENCES users, resolution TEXT, resolved_by TEXT, resolved_at REAL,
+ UNIQUE(property_id,source_ref));
+CREATE TABLE IF NOT EXISTS handover_history(seq INTEGER PRIMARY KEY AUTOINCREMENT, property_id TEXT,
+ item_id TEXT REFERENCES handover_items, actor TEXT, action TEXT, detail TEXT, created REAL);
+CREATE TABLE IF NOT EXISTS handovers(id TEXT PRIMARY KEY, property_id TEXT REFERENCES properties,
+ from_user TEXT REFERENCES users, note TEXT, items TEXT, status TEXT, created REAL, acknowledged_by TEXT,
+ acknowledged_at REAL, idem TEXT, fingerprint TEXT, UNIQUE(property_id,from_user,idem));
 '''
 
 
@@ -222,6 +232,8 @@ class Store:
                         row['effective_status']='expired' if row['status'] in ('pending','approved') and row['expires']<=self.clock() else row['status']
                         row.pop('fingerprint'); row.pop('idem')
                 result[table]=rows
+            from . import handover
+            result['handover']=handover.view(self,db,actor)
             self.audit(db,actor,'state.read')
             return result
 

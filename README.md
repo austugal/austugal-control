@@ -2,9 +2,9 @@
 
 # Austugal Control
 
-A working local application for coordinating hotel requests, approvals and execution. It includes a Python HTTP API, persistent SQLite storage and a responsive operator interface. No Python packages, frontend framework, cloud account or AI key are required to run the included workflows.
+A working local application for coordinating hotel requests, approvals, execution and shift handover. It includes a Python HTTP API, persistent SQLite storage and a responsive operator interface. No Python packages, frontend framework, cloud account or AI key are required to run the included workflows.
 
-**Version 1.0 — local workflow engine, synthetic hotel backend.** This version changes its own hotel database. It does not connect to a live PMS, collect payments or claim production certification. The optional OpenAI planner is contract-tested with a simulated transport; live provider access has not been verified.
+**Version 1.1 — local workflow engine with shift handover, synthetic hotel backend.** This version changes its own hotel database. It does not connect to a live PMS, collect payments or claim production certification. The optional OpenAI planner is contract-tested with a simulated transport; live provider access has not been verified.
 
 ## Start in one command
 
@@ -36,6 +36,20 @@ The “agent” accounts are scoped API identities, not autonomous processes run
 
 To prove conflict protection, submit two requests for the same reservation before executing either. Approve both. Execute one. The other fails with `stale_reservation` instead of overwriting the first change.
 
+## Hand over a shift
+
+![Shift handover view: four open items imported from Crosscheck, an acknowledged handover and the history of one item](assets/handover.png)
+
+Shift handover answers one question: what must the next shift know, and who owns it?
+
+1. Sign in as **Front desk**. Open **Shift handover**.
+2. Raise an item from a template, or import an exceptions file from [Crosscheck](https://github.com/austugal/crosscheck). Each difference, missing record or duplicate becomes an owned item. Importing the same file again creates nothing.
+3. Add a note and click **Hand over**. Every unresolved item is included automatically.
+4. Sign out and sign in as **Manager**. Click **Acknowledge**. The author of a handover cannot acknowledge it.
+5. Resolve an item and say how. Unresolved items stay in every later handover until someone resolves them.
+
+Templates cover hotel, retail and travel operations. The engine is the same for all three: an item, an owner, a due time and a recorded outcome.
+
 Additional working paths:
 
 - Move a classic-room stay to a ready, vacant suite. Competing reservations cannot acquire the same suite. The old room becomes dirty.
@@ -57,9 +71,11 @@ Additional working paths:
 | Duplicate protection | Proposal idempotency keys, execution replay, event deduplication and unique task-per-proposal constraints |
 | Concurrency | Serialized SQLite transactions, reservation versions, room versions and a unique occupied-room constraint |
 | Reliability | Durable event intake, ordered processing, failure isolation, explicit dead-letter outcomes and transactional rollback |
+| Shift handover | Owned items with priority, due time and location; optimistic versions; resolution required to close; manager-only reopen; full change history; handovers that snapshot every unresolved item and need acknowledgement from someone other than the author |
+| Crosscheck import | One item per reconciliation exception, deduplicated by content so a repeated import creates nothing; a failed import rolls back as a whole |
 | Audit | Property-scoped HMAC chains, read/action/denial records, verification and JSON export |
 | Administration | Host CLI for account creation, disablement, password rotation and verified SQLite backups |
-| Interface | Overview, request queue, review dialog, reservations, tasks, events, assistant, policy controls and audit views |
+| Interface | Overview, request queue, review dialog, shift handover with search, filters and print view, reservations, tasks, events, assistant, policy controls and audit views |
 
 The late-checkout quote is informational: hourly amount after 11:00 in the property's currency. It does **not** post or collect a charge. Suite upgrades in this version are complimentary. Room allocation is a simplified current-stay model; it does not implement future availability, departure-date inventory or a complete PMS.
 

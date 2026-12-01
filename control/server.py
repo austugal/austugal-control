@@ -9,6 +9,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+from . import handover
 from .assistant import OpenAIPlanner, draft
 from .store import Store, Fault, fields, require
 
@@ -42,7 +43,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version='AustugalControl/1.0'
+    server_version='AustugalControl/1.1'
     def setup(self):
         super().setup(); self.connection.settimeout(30)
     def log_message(self,*args):
@@ -72,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
                 name={'/':'index.html','/app.js':'app.js','/style.css':'style.css'}[path]
                 mime={'html':'text/html','js':'text/javascript','css':'text/css'}[name.rsplit('.',1)[1]]
                 return self.send(200,(STATIC/name).read_bytes(),mime+'; charset=utf-8')
-            if method=='GET' and path=='/api/health': return self.send(200,{'status':'ok','version':'1.0.0'})
+            if method=='GET' and path=='/api/health': return self.send(200,{'status':'ok','version':'1.1.0'})
             data={}
             if method=='POST':
                 require(self.headers.get_content_type()=='application/json','content_type','Use application/json.',415)
@@ -108,6 +109,12 @@ class Handler(BaseHTTPRequestHandler):
                     fields(data,[]); result=store.execute(actor,pid)
             elif method=='POST' and path=='/api/policy': result=store.policy(actor,data)
             elif method=='POST' and re.fullmatch(r'/api/tasks/T-[a-f0-9]{12}',path): result=store.task_update(actor,path.split('/')[-1],data)
+            elif method=='POST' and path=='/api/handover/items': result=handover.create_item(store,actor,data)
+            elif method=='POST' and re.fullmatch(r'/api/handover/items/H-[a-f0-9]{12}',path): result=handover.update_item(store,actor,path.split('/')[-1],data)
+            elif method=='POST' and path=='/api/handover/import': result=handover.import_exceptions(store,actor,data)
+            elif method=='POST' and path=='/api/handover/shifts': result=handover.submit(store,actor,data)
+            elif method=='POST' and re.fullmatch(r'/api/handover/shifts/S-[a-f0-9]{12}/acknowledge',path):
+                fields(data,[]); result=handover.acknowledge(store,actor,path.split('/')[-2])
             elif method=='POST' and path=='/api/events': result=store.enqueue(actor,data)
             elif method=='POST' and path=='/api/events/process':
                 fields(data,[]); result=store.process_events(actor)
