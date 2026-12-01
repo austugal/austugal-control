@@ -8,6 +8,7 @@ Austugal Control is an independently implemented hotel workflow application. Its
 
 - `control/server.py`: HTTP routing, bearer authentication, origin/host validation, request limits and security headers.
 - `control/store.py`: SQLite state, identity checks, policy checks, proposal lifecycle, deterministic action execution, events and audit signatures.
+- `control/handover.py`: shift handover items, their history, Crosscheck exception import, handover submission and acknowledgement.
 - `control/assistant.py`: local command parsing and optional structured model output. Neither path has approval or execution authority.
 - `control/admin.py`: host-operator account administration and consistent backups.
 - `static/`: browser UI. Tokens are held in memory, not local storage. Reloading requires signing in again.
@@ -43,6 +44,20 @@ A response lost after commit can safely be recovered by retrying the same key or
 Room-readiness events enter a durable inbox under a unique property-scoped external ID. A manager explicitly processes a batch of up to 100 in insertion order. No background worker is claimed. Each event uses the expected room version. A mismatch becomes `dead_letter`; successful processing increments the version. Duplicate intake cannot repeat the change.
 
 Recovery is deliberate: inspect the current room state, reconcile the discrepancy, then submit a corrected event with a new external ID and the current version. Do not blindly replay a stale event.
+
+## Shift handover
+
+A handover item is an operational record, not hotel state. It has an owner, a priority, an optional due time and a version. Updates supply the expected version. A stale version is rejected, so two people editing the same item cannot overwrite each other silently. Closing an item requires a written resolution. Only a manager can reopen a resolved item, with a reason. Each change appends a row to the item history in the same transaction as the change and its audit entry.
+
+Carry-forward is structural. A handover does not copy items. It snapshots the identifiers of every unresolved item at submission time, and those items remain open until someone resolves them, so each later handover includes them again. A handover is `pending` until an operational account other than its author acknowledges it. A newer handover supersedes an earlier pending one. Acknowledgement records who accepted the open items and when. It does not transfer item ownership.
+
+Crosscheck import creates one item per exception row. The deduplication key is a hash of the two system labels and the row content, unique per property. Importing the same file twice creates nothing, and an exception that was resolved is not recreated by a later import of the same file. A changed value produces a new item, because it is a different discrepancy. One request carries at most 50 rows and commits or rolls back as a whole.
+
+Handover writes are not blocked by the emergency pause. The pause protects hotel records. A paused property still has to hand its open issues to the next shift.
+
+Agent identities cannot read or write handover data. Item titles, details, notes and resolutions are free text entered by staff and may contain personal data. They are stored locally, shown only to staff and managers of the same property, and kept out of the audit ledger, which records identifiers, categories, priorities and counts.
+
+This is shared storage for the people who sign in to one running instance. It is not a multi-site service, it sends no notifications and it has no attachment storage.
 
 ## Security and data handling
 
